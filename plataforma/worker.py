@@ -6,7 +6,8 @@ planilha), só que lendo posts e credenciais do banco da plataforma.
 - Facebook: assim que o post é agendado (com 15+ min de antecedência), ele é
   entregue ao próprio Facebook com data marcada — sai mesmo se o PC desligar.
 - Instagram e LinkedIn não têm agendamento pela API: saem quando o
-  publicador roda no horário, então o PC precisa estar ligado.
+  publicador roda no horário. Se o PC estava desligado, saem assim que ele
+  ligar, por mais atrasados que estejam.
 """
 
 from __future__ import annotations
@@ -33,7 +34,6 @@ from plataforma import db as dbm
 logger = logging.getLogger(__name__)
 
 NATIVE_MIN_LEAD = timedelta(minutes=15)
-MAX_LATE = timedelta(hours=6)
 MAX_ATTEMPTS = 3
 
 
@@ -152,7 +152,7 @@ class Publisher:
             return self._run_once(now or dbm.utcnow())
 
     def _run_once(self, now) -> dict[str, list[str]]:
-        report: dict[str, list[str]] = {"published": [], "native": [], "failed": [], "missed": []}
+        report: dict[str, list[str]] = {"published": [], "native": [], "failed": []}
         with self.db.connect() as conn:
             rows = conn.execute(
                 """SELECT t.id, t.post_id, t.platform, t.status, t.attempts, t.native_tried,
@@ -180,13 +180,6 @@ class Publisher:
                 continue
 
             with self.db.connect() as conn:
-                if due and now - publish_at > MAX_LATE:
-                    self._set(
-                        conn, t["id"], status=dbm.MISSED,
-                        error="Passou do horário sem publicar (PC desligado?). Ajuste a data ou clique em 'Tentar de novo'.",
-                    )
-                    report["missed"].append(key)
-                    continue
                 # "Reserva" a publicação: se outra rodada pegou primeiro, pula.
                 claimed = conn.execute(
                     "UPDATE post_targets SET status=? WHERE id=? AND status=?",

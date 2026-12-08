@@ -199,11 +199,12 @@ class WorkerTests(PlatformTestCase):
         self.c.post(f"/posts/{pid}/tentar-de-novo", data={"csrf": self.csrf})
         self.assertEqual(self.targets(pid)["instagram"]["status"], dbm.PUBLISHED)
 
-    def test_too_late_is_marked_missed(self):
+    def test_late_post_goes_out_when_pc_turns_on(self):
+        # PC ficou desligado 3 dias: ao ligar, o post atrasado sai mesmo assim.
         pid = self.create_post(delta=timedelta(minutes=10), nets=("instagram",))
-        self.publisher.run_once(now=dbm.utcnow() + timedelta(hours=7))
-        self.assertEqual(self.targets(pid)["instagram"]["status"], dbm.MISSED)
-        self.assertEqual(self.log, [])
+        self.publisher.run_once(now=dbm.utcnow() + timedelta(days=3))
+        self.assertEqual(self.targets(pid)["instagram"]["status"], dbm.PUBLISHED)
+        self.assertEqual(len(self.log), 1)
 
     def test_rate_limit_stops_round(self):
         self.fail["instagram"] = RateLimitError("calma")

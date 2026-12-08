@@ -141,7 +141,7 @@
         <form method="post" action="{{ url_for('post_unschedule', post_id=post['id']) }}">{{ ui.csrf() }}<button class="btn btn-ghost btn-block">Cancelar agendamento</button></form>
       {% endif %}
       {% if 'instagram' in targets or 'linkedin' in targets %}
-        <p class="hint">Instagram e LinkedIn saem pelo seu computador: ele precisa estar ligado, com a plataforma aberta, no horário do post.</p>
+        <p class="hint">Instagram e LinkedIn saem pelo seu computador, com a plataforma aberta. Se ele estiver desligado no horário, o post sai assim que o PC for ligado.</p>
       {% endif %}
     </section>
     {% endif %}

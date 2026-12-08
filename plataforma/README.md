@@ -19,9 +19,8 @@ A plataforma publica sozinha:
 
 > O Instagram e o LinkedIn não permitem agendamento pela API, então alguém
 > precisa publicar na hora. Quem faz isso é o seu computador. Se ele estiver
-> desligado no horário, ao religar a plataforma publica o que venceu nas
-> **últimas 6 horas**. O que for mais antigo aparece como **"Perdido"**, para
-> você decidir o que fazer.
+> desligado no horário, **o post sai assim que o PC for ligado** e a plataforma
+> abrir, não importa quanto tempo tenha passado.
 
 ---
 

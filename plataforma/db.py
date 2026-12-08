@@ -21,7 +21,7 @@ NATIVE_SCHEDULED = "native_scheduled"  # já entregue ao Facebook com data marca
 PUBLISHING = "publishing"              # publicando agora
 PUBLISHED = "published"
 FAILED = "failed"                      # falhou; tenta de novo até o limite
-MISSED = "missed"                      # passou da hora com o PC desligado; não sai sozinho
+MISSED = "missed"                      # legado (versões antigas); hoje post atrasado sai ao ligar o PC
 REVIEW = "review"                      # interrompido no meio: conferir na rede antes de repostar
 
 TARGET_LABELS = {
