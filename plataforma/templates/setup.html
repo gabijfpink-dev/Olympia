@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Primeiro acesso{% endblock %}
+{% block auth %}
+<div class="auth-card">
+  <div class="brand brand-lg"><span class="brand-mark">O</span><span>Olympia <b>Social</b></span></div>
+  <h1>Primeiro acesso</h1>
+  <p class="muted">Crie o seu usuário. Depois você poderá dar acesso ao resto da equipe.</p>
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Seu nome<input name="name" required autofocus></label>
+    <label>E-mail<input name="email" type="email" required></label>
+    <label>Senha <small class="muted">(mínimo 8 caracteres)</small><input name="password" type="password" minlength="8" required></label>
+    <button class="btn btn-primary btn-block">Criar e entrar</button>
+  </form>
+</div>
+{% endblock %}

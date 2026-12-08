@@ -17,3 +17,6 @@ config.py
 config_*.py
 *.xlsx
 .state/
+
+# Plataforma local: banco, imagens e tokens dos clientes — nunca commitar
+plataforma_dados/

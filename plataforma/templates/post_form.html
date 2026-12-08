@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}{{ 'Editar post' if post else 'Novo post' }}{% endblock %}
+{% block content %}
+{% set f = form or {} %}
+{% set cur_client = post['client_id'] if post else (f.get('client_id')|int if f.get('client_id') else (preselect_client or (clients[0]['id'] if clients|length == 1 else None))) %}
+<header class="page-head">
+  <div>
+    <a class="back" href="{{ url_for('calendar_view') }}">‹ Calendário</a>
+    <h1>{{ 'Editar post' if post else 'Novo post' }}</h1>
+  </div>
+  {% if post %}
+  <div class="head-actions">
+    <form method="post" action="{{ url_for('post_duplicate', post_id=post['id']) }}">{{ ui.csrf() }}<button class="btn btn-ghost btn-sm">Duplicar</button></form>
+    <form method="post" action="{{ url_for('post_delete', post_id=post['id']) }}" onsubmit="return confirm('Excluir este post da plataforma?{{ ' Ele continua publicado nas redes.' if locked }}')">{{ ui.csrf() }}<button class="btn btn-danger-ghost btn-sm">Excluir</button></form>
+  </div>
+  {% endif %}
+</header>
+
+{% if locked %}
+<div class="notice">Este post já foi publicado em pelo menos uma rede, por isso não pode mais ser editado. Para postar algo parecido, use <b>Duplicar</b>.</div>
+{% endif %}
+
+<div class="composer">
+  <form method="post" enctype="multipart/form-data" class="composer-form" id="post-form"
+        action="{{ url_for('post_edit', post_id=post['id']) if post else url_for('post_new') }}">
+    {{ ui.csrf() }}
+    <fieldset {{ 'disabled' if locked }}>
+    <section class="card">
+      <div class="grid-2">
+        <label>Cliente
+          <select name="client_id" id="client-select" required>
+            {% if not cur_client %}<option value="">Escolha…</option>{% endif %}
+            {% for c in clients %}
+              <option value="{{ c['id'] }}" data-color="{{ c['color'] }}" data-networks="{{ client_networks[c['id']]|join(',') }}" {{ 'selected' if c['id'] == cur_client }}>{{ c['name'] }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <div class="grid-2 tight">
+          <label>Data<input type="date" name="date" value="{{ f.get('date') or date_value }}" required></label>
+          <label>Hora<input type="time" name="time" value="{{ f.get('time') or time_value }}" required></label>
+        </div>
+      </div>
+
+      <div class="field-label">Publicar em</div>
+      <div class="net-toggles">
+        {% for p in PLATFORMS %}
+          {% set on = (p in targets) if post else (f.get('net_' ~ p) or not form) %}
+          <label class="net-toggle" data-platform="{{ p }}">
+            <input type="checkbox" name="net_{{ p }}" value="1" {{ 'checked' if on }}>
+            {{ ui.net(p) }}<span>{{ PLATFORM_LABELS[p] }}</span>
+            <small class="net-missing">sem conexão</small>
+          </label>
+        {% endfor %}
+      </div>
+      <p class="hint" id="net-hint" hidden>As redes apagadas não estão conectadas para este cliente. <a href="{{ url_for('client_list') }}">Conectar em Clientes</a>.</p>
+    </section>
+
+    <section class="card">
+      <div class="text-tabs" role="tablist">
+        <button type="button" class="active" data-tab="text">Texto (todas as redes)</button>
+        {% for p in PLATFORMS %}<button type="button" data-tab="text_{{ p }}">Só {{ PLATFORM_LABELS[p] }}{% if post and post['text_' ~ p] %} •{% endif %}</button>{% endfor %}
+      </div>
+      <div class="text-panel" data-panel="text">
+        <textarea name="text" rows="8" placeholder="Escreva a legenda… emojis e #hashtags funcionam normalmente." data-count>{{ post['text'] if post else f.get('text', '') }}</textarea>
+      </div>
+      {% for p in PLATFORMS %}
+      <div class="text-panel" data-panel="text_{{ p }}" hidden>
+        <textarea name="text_{{ p }}" rows="8" placeholder="Opcional: texto diferente só para o {{ PLATFORM_LABELS[p] }}. Em branco = usa o texto principal." data-count data-limit="{{ LIMITS[p] }}">{{ post['text_' ~ p] if post else f.get('text_' ~ p, '') }}</textarea>
+      </div>
+      {% endfor %}
+      <div class="counters" id="counters"></div>
+    </section>
+
+    <section class="card">
+      <div class="field-label">Imagens <small class="muted">— JPG ou PNG. Mais de uma vira carrossel (até 10 no Instagram).</small></div>
+      {% if media %}
+      <div class="media-grid">
+        {% for m in media %}
+          <figure class="media-item">
+            <img src="{{ url_for('media', filename=m['filename']) }}" alt="{{ m['original_name'] }}">
+            {% if not locked %}<button class="media-remove" form="rm-{{ m['id'] }}" title="Remover imagem" onclick="return confirm('Remover esta imagem?')">×</button>{% endif %}
+            <figcaption>{{ loop.index }}</figcaption>
+          </figure>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <label class="dropzone" id="dropzone">
+        <input type="file" name="images" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple id="file-input">
+        <span>{{ ui.icon('image') }} <b>Clique para escolher</b> ou arraste as imagens aqui</span>
+      </label>
+      <div class="media-grid" id="new-previews"></div>
+
+      <details class="more" {{ 'open' if post and (post['link'] or post['video_url'] or post['alt_text']) }}>
+        <summary>Mais opções (link, vídeo, texto alternativo)</summary>
+        <div class="grid-2">
+          <label>Link <small class="muted">(Facebook: prévia · LinkedIn: artigo)</small><input name="link" type="url" value="{{ post['link'] if post else f.get('link','') }}" placeholder="https://"></label>
+          <label>Título do link <small class="muted">(LinkedIn)</small><input name="link_title" value="{{ post['link_title'] if post else f.get('link_title','') }}"></label>
+          <label>Vídeo (URL pública) <small class="muted">— vira Reels no Instagram</small><input name="video_url" type="url" value="{{ post['video_url'] if post else f.get('video_url','') }}" placeholder="https://…/video.mp4"></label>
+          <label>Texto alternativo das imagens<input name="alt_text" value="{{ post['alt_text'] if post else f.get('alt_text','') }}" placeholder="Descreva a imagem para quem usa leitor de tela"></label>
+        </div>
+      </details>
+    </section>
+    </fieldset>
+
+    {% if not locked %}
+    <div class="actions-bar">
+      <button class="btn btn-ghost" name="action" value="draft">Salvar rascunho</button>
+      <span class="spacer"></span>
+      <button class="btn btn-ghost" name="action" value="now" onclick="return confirm('Publicar agora nas redes marcadas?')">Publicar agora</button>
+      <button class="btn btn-primary" name="action" value="schedule">Agendar</button>
+    </div>
+    {% endif %}
+  </form>
+
+  <aside class="composer-side">
+    {% if post %}
+    <section class="card">
+      <div class="side-title">Situação
+        {% if post['status'] == 'draft' %}{{ ui.status_pill('draft', 'Rascunho') }}{% endif %}
+      </div>
+      {% if not targets %}<p class="muted">Nenhuma rede escolhida.</p>{% endif %}
+      <ul class="target-list">
+        {% for p in PLATFORMS if p in targets %}{% set t = targets[p] %}
+          <li class="target st-{{ t['status'] }}">
+            {{ ui.net(p) }}
+            <div>
+              <b>{{ PLATFORM_LABELS[p] }}</b>
+              <span class="target-status">{% if post['status'] == 'draft' and t['status'] == 'pending' %}Rascunho{% else %}{{ TARGET_LABELS[t['status']] }}{% endif %}
+                {% if t['status'] == 'published' and t['published_at'] %} em {{ t['published_at']|local }}{% endif %}</span>
+              {% if t['error'] %}<span class="target-error">{{ t['error'] }}</span>{% endif %}
+              {% if t['status'] == 'failed' %}<span class="muted small">Tentativas: {{ t['attempts'] }} de 3</span>{% endif %}
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+      {% if targets.values()|selectattr('status', 'in', ['failed','missed','review'])|list %}
+        <form method="post" action="{{ url_for('post_retry', post_id=post['id']) }}" onsubmit="return confirm('Tentar publicar de novo agora? Se o status for “Verificar”, confira antes na rede se o post já não saiu.')">{{ ui.csrf() }}<button class="btn btn-primary btn-block">Tentar de novo</button></form>
+      {% endif %}
+      {% if post['status'] == 'scheduled' and not locked %}
+        <form method="post" action="{{ url_for('post_unschedule', post_id=post['id']) }}">{{ ui.csrf() }}<button class="btn btn-ghost btn-block">Cancelar agendamento</button></form>
+      {% endif %}
+      {% if 'instagram' in targets or 'linkedin' in targets %}
+        <p class="hint">Instagram e LinkedIn saem pelo seu computador: ele precisa estar ligado, com a plataforma aberta, no horário do post.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="card preview" id="preview">
+      <div class="side-title">Prévia</div>
+      <div class="pv-head"><span class="pv-avatar" id="pv-avatar"></span><b id="pv-name">Cliente</b></div>
+      <div class="pv-media" id="pv-media">
+        {% for m in media %}<img src="{{ url_for('media', filename=m['filename']) }}" alt="">{% endfor %}
+      </div>
+      <div class="pv-text" id="pv-text"></div>
+    </section>
+  </aside>
+</div>
+{% for m in media %}<form id="rm-{{ m['id'] }}" method="post" action="{{ url_for('media_remove', post_id=post['id'], media_id=m['id']) }}" hidden>{{ ui.csrf() }}</form>{% endfor %}
+{% endblock %}

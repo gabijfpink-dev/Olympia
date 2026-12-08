@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}{{ client['name'] if client else 'Novo cliente' }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <a class="back" href="{{ url_for('client_list') }}">‹ Clientes</a>
+    <h1>{{ client['name'] if client else 'Novo cliente' }}</h1>
+  </div>
+  {% if client %}
+  <div class="head-actions">
+    <span class="chip-nets">{% for p in PLATFORMS %}<span class="{{ '' if p in networks else 'off' }}">{{ ui.net(p) }}</span>{% endfor %}</span>
+    <form method="post" action="{{ url_for('client_test', client_id=client['id']) }}">{{ ui.csrf() }}<button class="btn btn-ghost btn-sm">Testar conexões</button></form>
+  </div>
+  {% endif %}
+</header>
+
+<form method="post" class="stack-lg" action="{{ url_for('client_edit', client_id=client['id']) if client else url_for('client_new') }}">
+  {{ ui.csrf() }}
+  <section class="card">
+    <h2>Dados</h2>
+    <div class="grid-2">
+      <label>Nome do cliente<input name="name" value="{{ client['name'] if client else '' }}" required autofocus placeholder="Ex.: Brumar Alimentos"></label>
+      <div class="grid-2 tight">
+        <label>Cor no calendário<input type="color" name="color" value="{{ default_color }}"></label>
+        <label>Situação
+          <select name="active">
+            <option value="1" {{ 'selected' if not client or client['active'] }}>Ativo</option>
+            <option value="0" {{ 'selected' if client and not client['active'] }}>Inativo</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  </section>
+
+  {% if client %}
+  <section class="card" id="meta">
+    <h2>{{ ui.net('facebook') }} {{ ui.net('instagram') }} Facebook e Instagram</h2>
+    <div class="grid-2">
+      <label>ID da Página do Facebook<input name="fb_page_id" value="{{ client['fb_page_id'] }}" placeholder="Ex.: 328992133823732"></label>
+      <label>ID do Instagram<input name="ig_user_id" value="{{ client['ig_user_id'] }}" placeholder="Ex.: 17841405433608651"></label>
+      <label class="span-2">Token da Página
+        <input name="fb_page_token" type="password" autocomplete="off" placeholder="{{ '•••••••• salvo — deixe em branco para manter' if client['fb_page_token'] else 'EAA…' }}">
+      </label>
+    </div>
+    <p class="hint">Mais fácil: use o <b>preenchimento automático</b> logo abaixo. Com ele, você só cola o token de usuário e a plataforma busca o resto.</p>
+  </section>
+
+  <section class="card">
+    <h2>{{ ui.net('linkedin') }} LinkedIn</h2>
+    <div class="grid-2">
+      <label>Autor (URN)<input name="li_author_urn" value="{{ client['li_author_urn'] }}" placeholder="urn:li:organization:123456 ou urn:li:person:…"></label>
+      <label>Token vence em <small class="muted">(lembrete)</small><input type="date" name="li_token_expires" value="{{ client['li_token_expires'] }}"></label>
+      <label class="span-2">Token de acesso
+        <input name="li_token" type="password" autocomplete="off" placeholder="{{ '•••••••• salvo — deixe em branco para manter' if client['li_token'] else 'Cole o token gerado para o app do LinkedIn' }}">
+      </label>
+    </div>
+    <p class="hint">O token do LinkedIn vale 60 dias. Anote a data de vencimento para lembrar de renovar.</p>
+  </section>
+  {% endif %}
+
+  <div class="actions-bar">
+    <span class="spacer"></span>
+    <button class="btn btn-primary">{{ 'Salvar' if client else 'Cadastrar e conectar redes' }}</button>
+  </div>
+</form>
+
+{% if client %}
+<section class="card helper">
+  <h2>Preenchimento automático do Facebook e Instagram</h2>
+  <ol class="small">
+    <li>No <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Explorador da Graph API</a>, gere um token de usuário com as permissões <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>, <code>instagram_basic</code>, <code>instagram_content_publish</code> e <code>business_management</code>, marcando a Página deste cliente.</li>
+    <li>Cole abaixo esse token e o ID da Página. A plataforma busca o token da Página (que não expira) e o ID do Instagram vinculado.</li>
+  </ol>
+  <form method="post" action="{{ url_for('client_meta_lookup', client_id=client['id']) }}" class="grid-2">
+    {{ ui.csrf() }}
+    <label>ID da Página<input name="lookup_page_id" value="{{ client['fb_page_id'] }}" required></label>
+    <label>Token de usuário <small class="muted">(não fica salvo)</small><input name="user_token" type="password" autocomplete="off" required></label>
+    <div class="span-2"><button class="btn btn-primary">Buscar e conectar</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

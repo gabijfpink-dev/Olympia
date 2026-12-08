@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Clientes{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Clientes</h1>
+  <a class="btn btn-primary" href="{{ url_for('client_new') }}">+ Novo cliente</a>
+</header>
+{% if not clients %}
+  <div class="empty">Nenhum cliente ainda. <a href="{{ url_for('client_new') }}">Cadastre o primeiro</a>.</div>
+{% else %}
+<div class="client-grid">
+  {% for c in clients %}
+  <a class="client-card{{ ' inactive' if not c['active'] }}" href="{{ url_for('client_edit', client_id=c['id']) }}" style="--client: {{ c['color'] }}">
+    <span class="client-avatar">{{ c['name'][:1]|upper }}</span>
+    <span class="client-info">
+      <b>{{ c['name'] }}</b>
+      <span class="muted small">{{ counts.get(c['id'], 0) }} post(s) agendado(s){{ ' · inativo' if not c['active'] }}</span>
+    </span>
+    <span class="chip-nets">
+      {% for p in PLATFORMS %}<span class="{{ '' if p in networks[c['id']] else 'off' }}">{{ ui.net(p) }}</span>{% endfor %}
+    </span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

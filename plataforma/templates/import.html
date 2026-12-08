@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Importar planilha{% endblock %}
+{% block content %}
+<header class="page-head"><h1>Importar planilha do mês</h1></header>
+
+{% if report %}
+<section class="card report">
+  <h2>Resultado</h2>
+  {% if report.created %}<p class="ok-text"><b>{{ report.created|length }}</b> post(s) criado(s).</p>
+    <ul class="small">{% for x in report.created %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+  {% if report.skipped %}<p class="muted"><b>{{ report.skipped|length }}</b> já tinham sido importados antes (mesmo <code>id</code>) e foram ignorados.</p>{% endif %}
+  {% if report.errors %}<p class="err-text"><b>{{ report.errors|length }}</b> linha(s) com problema, não importadas:</p>
+    <ul class="small err-list">{% for x in report.errors %}<li>{{ x }}</li>{% endfor %}</ul>
+    <p class="hint">Corrija na planilha e importe de novo — o que já entrou não duplica.</p>{% endif %}
+  {% if report.created %}<a class="btn btn-primary" href="{{ url_for('calendar_view') }}">Ver no calendário</a>{% endif %}
+</section>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="card stack">
+  {{ ui.csrf() }}
+  <label>Cliente
+    <select name="client_id" required>
+      {% for c in clients %}<option value="{{ c['id'] }}">{{ c['name'] }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Planilha (.xlsx, .csv ou .json)
+    <input type="file" name="agenda" accept=".xlsx,.csv,.json" required>
+  </label>
+  <label class="dropzone">
+    <input type="file" name="images" accept=".jpg,.jpeg,.png" multiple>
+    <span>{{ ui.icon('image') }} <b>Selecione todas as imagens do mês</b> (as que a planilha cita na coluna <code>images</code>)</span>
+  </label>
+  <label class="check"><input type="checkbox" name="schedule" value="1" checked> Já deixar agendado (desmarque para entrar como rascunho e revisar antes)</label>
+  <div><button class="btn btn-primary">Importar</button></div>
+</form>
+
+<section class="card helper">
+  <h2>Formato da planilha</h2>
+  <p class="small">Uma linha por post. Colunas:</p>
+  <table class="table small">
+    <tr><th>id</th><td>identificador único (ex.: <code>out-15-receita</code>). Importar de novo não duplica.</td></tr>
+    <tr><th>publish_at</th><td><code>15/10/2026 11:00</code></td></tr>
+    <tr><th>platforms</th><td><code>facebook, instagram, linkedin</code></td></tr>
+    <tr><th>text</th><td>legenda (no Excel, Alt+Enter pula linha)</td></tr>
+    <tr><th>text_instagram, text_facebook, text_linkedin</th><td>opcional: legenda específica da rede</td></tr>
+    <tr><th>images</th><td>nome do arquivo (ex.: <code>bolo.jpg</code>); vários separados por <code>|</code> viram carrossel</td></tr>
+    <tr><th>link, link_title, video, alt_text, status</th><td>opcionais (<code>status</code> = <code>rascunho</code> pula a linha)</td></tr>
+  </table>
+</section>
+{% endblock %}

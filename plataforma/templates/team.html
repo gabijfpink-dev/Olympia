@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Equipe{% endblock %}
+{% block content %}
+<header class="page-head"><h1>Equipe</h1></header>
+<div class="grid-2 align-start">
+  <section class="card">
+    <h2>Quem tem acesso</h2>
+    <ul class="user-list">
+      {% for u in users %}
+      <li>
+        <span class="avatar">{{ u['name'][:1]|upper }}</span>
+        <span><b>{{ u['name'] }}</b>{% if u['id'] == current_user['id'] %} <span class="muted">(você)</span>{% endif %}<br><span class="muted small">{{ u['email'] }}</span></span>
+        {% if u['id'] != current_user['id'] %}
+        <form method="post" onsubmit="return confirm('Remover o acesso de {{ u['name'] }}?')">
+          {{ ui.csrf() }}<input type="hidden" name="form" value="remove"><input type="hidden" name="user_id" value="{{ u['id'] }}">
+          <button class="link-btn danger">Remover</button>
+        </form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  <div class="stack-lg">
+    <section class="card">
+      <h2>Dar acesso a alguém</h2>
+      <form method="post" class="stack">
+        {{ ui.csrf() }}<input type="hidden" name="form" value="add">
+        <label>Nome<input name="name" required></label>
+        <label>E-mail<input name="email" type="email" required></label>
+        <label>Senha inicial <small class="muted">(mínimo 8)</small><input name="password" type="password" minlength="8" required></label>
+        <div><button class="btn btn-primary">Adicionar</button></div>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Trocar minha senha</h2>
+      <form method="post" class="stack">
+        {{ ui.csrf() }}<input type="hidden" name="form" value="password">
+        <label>Senha atual<input name="current" type="password" required></label>
+        <label>Nova senha<input name="new" type="password" minlength="8" required></label>
+        <div><button class="btn btn-ghost">Alterar senha</button></div>
+      </form>
+    </section>
+  </div>
+</div>
+<p class="hint">A equipe acessa pelo navegador. Se a plataforma foi aberta com a opção de rede (veja o guia), quem está na mesma rede do escritório também consegue entrar.</p>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Calendário{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div class="month-nav">
+    <a class="btn btn-ghost btn-icon" href="{{ url_for('calendar_view', mes=prev, cliente=client_id) }}" aria-label="Mês anterior">‹</a>
+    <h1>{{ month_name }}</h1>
+    <a class="btn btn-ghost btn-icon" href="{{ url_for('calendar_view', mes=next, cliente=client_id) }}" aria-label="Próximo mês">›</a>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('calendar_view', cliente=client_id) }}">Hoje</a>
+  </div>
+  <form method="get" class="filter">
+    <input type="hidden" name="mes" value="{{ first.strftime('%Y-%m') }}">
+    <select name="cliente" onchange="this.form.submit()" aria-label="Filtrar por cliente">
+      <option value="">Todos os clientes</option>
+      {% for c in clients %}<option value="{{ c['id'] }}" {{ 'selected' if c['id'] == client_id }}>{{ c['name'] }}</option>{% endfor %}
+    </select>
+  </form>
+</header>
+
+<div class="stats">
+  <div><b>{{ stats.total }}</b><span>posts no mês</span></div>
+  <div><b class="c-scheduled">{{ stats.scheduled }}</b><span>agendados</span></div>
+  <div><b class="c-published">{{ stats.published }}</b><span>publicados</span></div>
+  <div><b class="c-draft">{{ stats.draft }}</b><span>rascunhos</span></div>
+  {% if stats.error %}<div><b class="c-error">{{ stats.error }}</b><span>com problema</span></div>{% endif %}
+</div>
+
+<div class="calendar">
+  {% for wd in weekdays %}<div class="cal-wd">{{ wd }}</div>{% endfor %}
+  {% for week in weeks %}{% for day in week %}
+    {% set items = by_day.get(day, []) %}
+    <div class="cal-day{{ ' other' if day.month != first.month }}{{ ' today' if day == today }}{{ ' past' if day < today }}">
+      <div class="cal-day-head">
+        <span class="cal-num">{{ day.day }}</span>
+        {% if day >= today %}<a class="cal-add" href="{{ url_for('post_new', data=day.isoformat(), cliente=client_id) }}" title="Novo post neste dia">+</a>{% endif %}
+      </div>
+      {% for c in items %}
+        <a class="chip chip-{{ c.status }}" href="{{ url_for('post_edit', post_id=c.post['id']) }}" style="--client: {{ c.post['client_color'] }}" title="{{ c.post['client_name'] }} — {{ c.status_label }}">
+          <span class="chip-top">
+            <span class="chip-time">{{ c.post['publish_at']|local('%H:%M') }}</span>
+            <span class="chip-nets">{% for t in c.targets %}{{ ui.net(t['platform'], t['status']) }}{% endfor %}</span>
+          </span>
+          <span class="chip-client">{{ c.post['client_name'] }}</span>
+          {% if c.snippet %}<span class="chip-text">{{ c.snippet }}</span>{% endif %}
+        </a>
+      {% endfor %}
+    </div>
+  {% endfor %}{% endfor %}
+</div>
+
+<div class="legend">
+  <span><i class="dot dot-scheduled"></i>Agendado</span>
+  <span><i class="dot dot-published"></i>Publicado</span>
+  <span><i class="dot dot-draft"></i>Rascunho</span>
+  <span><i class="dot dot-error"></i>Precisa de atenção</span>
+</div>
+{% endblock %}

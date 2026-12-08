@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Posts{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Posts</h1>
+  <form method="get" class="filter">
+    <input type="hidden" name="aba" value="{{ tab }}">
+    <select name="cliente" onchange="this.form.submit()" aria-label="Filtrar por cliente">
+      <option value="">Todos os clientes</option>
+      {% for c in clients %}<option value="{{ c['id'] }}" {{ 'selected' if c['id'] == client_id }}>{{ c['name'] }}</option>{% endfor %}
+    </select>
+  </form>
+</header>
+
+<nav class="tabs">
+  {% for key, label in [('proximos','Próximos'),('atencao','Precisam de atenção'),('rascunhos','Rascunhos'),('publicados','Publicados')] %}
+    <a href="{{ url_for('post_list', aba=key, cliente=client_id) }}" class="{{ 'active' if tab == key }}">{{ label }}{% if key == 'atencao' and attention_count %} <span class="nav-badge">{{ attention_count }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+
+{% if not cards %}
+  <div class="empty">
+    {% if tab == 'atencao' %}Nenhum post com problema. 🎉
+    {% elif tab == 'rascunhos' %}Nenhum rascunho.
+    {% elif tab == 'publicados' %}Nada publicado ainda.
+    {% else %}Nenhum post agendado. <a href="{{ url_for('post_new') }}">Criar post</a> ou <a href="{{ url_for('import_view') }}">importar a planilha do mês</a>.{% endif %}
+  </div>
+{% else %}
+<div class="post-rows">
+  {% for c in cards %}
+  <a class="post-row" href="{{ url_for('post_edit', post_id=c.post['id']) }}" style="--client: {{ c.post['client_color'] }}">
+    <span class="thumb">{% if c.thumb %}<img src="{{ url_for('media', filename=c.thumb) }}" alt="" loading="lazy">{% else %}{{ ui.icon('image') }}{% endif %}</span>
+    <span class="post-row-main">
+      <span class="post-row-meta"><b>{{ c.post['client_name'] }}</b> · {{ c.post['publish_at']|local('%d/%m/%Y às %H:%M') }}</span>
+      <span class="post-row-text">{{ c.snippet or '(sem texto)' }}</span>
+      {% for t in c.targets if t['error'] and t['status'] in ('failed','missed','review','pending') %}
+        <span class="post-row-error">{{ PLATFORM_LABELS[t['platform']] }}: {{ t['error'][:160] }}</span>
+      {% endfor %}
+    </span>
+    <span class="post-row-side">
+      <span class="chip-nets">{% for t in c.targets %}{{ ui.net(t['platform'], t['status']) }}{% endfor %}</span>
+      {{ ui.status_pill(c.status, c.status_label) }}
+    </span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

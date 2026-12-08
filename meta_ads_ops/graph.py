@@ -115,6 +115,11 @@ class GraphClient:
         r = self._send(lambda: requests.post(f"{self.base_url}/{path}", data=data, timeout=self.timeout))
         return self._parse(r)
 
+    def delete(self, path: str) -> dict[str, Any]:
+        params = {"access_token": self.access_token}
+        r = self._send(lambda: requests.delete(f"{self.base_url}/{path}", params=params, timeout=self.timeout))
+        return self._parse(r)
+
     def post_image(self, path: str, file_path: str) -> dict[str, Any]:
         def enviar():
             with open(file_path, "rb") as fh:

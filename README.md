@@ -1,5 +1,10 @@
 # Automação Meta Ads
 
+> **Plataforma de agendamento (tipo mLabs):** calendário, clientes, posts com
+> imagens e importação da planilha do mês, rodando no seu computador. Veja
+> [`plataforma/README.md`](plataforma/README.md). Para ligar, dê dois cliques
+> em `iniciar_plataforma.bat`.
+
 > **Postagens orgânicas agendadas (Facebook, Instagram e LinkedIn):** veja
 > [`social_scheduler/README.md`](social_scheduler/README.md). Publica posts
 > a partir de uma planilha, nos horários definidos, sem anúncio.
