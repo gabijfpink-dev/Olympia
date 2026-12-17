@@ -2,7 +2,40 @@
 {% import "_macros.html" as ui %}
 {% block title %}Importar planilha{% endblock %}
 {% block content %}
-<header class="page-head"><h1>Importar planilha do mês</h1></header>
+<header class="page-head"><h1>Importar posts do mês</h1></header>
+
+{% if pauta %}
+<section class="card report">
+  <h2>Resultado do pauteiro</h2>
+  <p><b>{{ pauta.summary() }}</b></p>
+  {% if pauta.created %}<p class="ok-text small"><b>Criados:</b></p><ul class="small">{% for x in pauta.created %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+  {% if pauta.updated %}<p class="ok-text small"><b>Legenda atualizada:</b> {{ pauta.updated|join(', ') }}</p>{% endif %}
+  {% if pauta.problems %}<p class="err-text small"><b>Com problema, não importados:</b></p><ul class="small err-list">{% for x in pauta.problems %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+  {% if pauta.skipped %}<p class="muted small">Já estavam na plataforma ou a data já passou: {{ pauta.skipped|join(', ') }}</p>{% endif %}
+  {% for n in pauta.notes %}<p class="muted small">{{ n }}</p>{% endfor %}
+  {% if pauta.created %}<a class="btn btn-primary" href="{{ url_for('calendar_view') }}">Ver no calendário</a>{% endif %}
+</section>
+{% endif %}
+
+<section class="card stack">
+  <h2>{{ ui.icon('folder') }} Pauteiro + artes</h2>
+  <p class="small muted" style="margin:0">Para buscar direto do Google Drive, configure a pasta na página do cliente. Aqui você envia os arquivos na mão: no Google Slides, use <b>Arquivo → Fazer download</b> → <b>PDF</b> e também <b>Texto simples (.txt)</b>. Com os dois, a legenda sai com listas, números e parágrafos certinhos.</p>
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('import_pauta_view') }}" class="stack">
+    {{ ui.csrf() }}
+    <label>Cliente
+      <select name="client_id" required>{% for c in clients %}<option value="{{ c['id'] }}">{{ c['name'] }}</option>{% endfor %}</select>
+    </label>
+    <label>Pauteiro (.pdf e/ou .txt)<input type="file" name="pauta" accept=".pdf,.txt" multiple required></label>
+    <label class="dropzone">
+      <input type="file" name="images" accept=".jpg,.jpeg,.png" multiple>
+      <span>{{ ui.icon('image') }} <b>Selecione as artes</b> (nomes com a data: 15.12.png, 15.12-1.png…)</span>
+    </label>
+    <label class="check"><input type="checkbox" name="schedule" value="1"> Já deixar agendado (desmarcado = entra como rascunho para revisar)</label>
+    <div><button class="btn btn-primary">Importar pauteiro</button></div>
+  </form>
+</section>
+
+<h2 style="margin:22px 0 10px">Planilha</h2>
 
 {% if report %}
 <section class="card report">

@@ -22,8 +22,9 @@
       <a href="{{ url_for('post_list') }}" class="{{ 'active' if ep in ('post_list','post_edit','post_new') }}">{{ ui.icon('list') }} Posts
         {% if attention_count %}<span class="nav-badge" title="Precisam de atenção">{{ attention_count }}</span>{% endif %}</a>
       <a href="{{ url_for('client_list') }}" class="{{ 'active' if ep in ('client_list','client_edit','client_new') }}">{{ ui.icon('users') }} Clientes</a>
-      <a href="{{ url_for('import_view') }}" class="{{ 'active' if ep == 'import_view' }}">{{ ui.icon('upload') }} Importar planilha</a>
+      <a href="{{ url_for('import_view') }}" class="{{ 'active' if ep in ('import_view','import_pauta_view') }}">{{ ui.icon('upload') }} Importar</a>
       <a href="{{ url_for('team') }}" class="{{ 'active' if ep == 'team' }}">{{ ui.icon('team') }} Equipe</a>
+      <a href="{{ url_for('settings') }}" class="{{ 'active' if ep == 'settings' }}">{{ ui.icon('gear') }} Configurações</a>
     </nav>
     <div class="sidebar-foot">
       <div class="me"><span class="avatar">{{ current_user['name'][:1]|upper }}</span>{{ current_user['name'] }}</div>

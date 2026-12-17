@@ -17,12 +17,12 @@ TZ = ZoneInfo("America/Sao_Paulo")
 
 class FakePublisher:
     def __init__(self, platform, log, fail=None):
-        self.platform, self.log, self.fail = platform, log, fail
+        self.platform, self.log, self.publish_fail = platform, log, fail
 
     def publish(self, post, scheduled_for=None):
         self.log.append((self.platform, post.id, scheduled_for, list(post.images)))
-        if self.fail:
-            raise self.fail
+        if self.publish_fail:
+            raise self.publish_fail
         return f"{self.platform}-remote-{len(self.log)}"
 
 
@@ -31,13 +31,13 @@ class PlatformTestCase(unittest.TestCase):
         self.tmp = TemporaryDirectory()
         self.log = []
         self.unscheduled = []
-        self.fail = {}
+        self.publish_fail = {}
         self.unschedule_error = None
 
         def make_publisher(client, platform):
             if platform == "linkedin" and not client["li_token"]:
                 raise MissingCredentialError("sem LinkedIn")
-            return FakePublisher(platform, self.log, self.fail.get(platform))
+            return FakePublisher(platform, self.log, self.publish_fail.get(platform))
 
         def unschedule(client, remote_id):
             if self.unschedule_error:
@@ -166,18 +166,18 @@ class WorkerTests(PlatformTestCase):
         self.assertEqual([x[0] for x in self.log], ["facebook", "instagram"])
 
     def test_native_failure_falls_back_to_publish_on_time(self):
-        self.fail["facebook"] = GraphError({"message": "data longe demais"})
+        self.publish_fail["facebook"] = GraphError({"message": "data longe demais"})
         pid = self.create_post(delta=timedelta(days=2), nets=("facebook",))
         self.publisher.run_once()
         t = self.targets(pid)["facebook"]
         self.assertEqual(t["status"], dbm.PENDING)
         self.assertEqual(t["native_tried"], 1)
-        self.fail.clear()
+        self.publish_fail.clear()
         self.publisher.run_once(now=dbm.utcnow() + timedelta(days=2, minutes=1))
         self.assertEqual(self.targets(pid)["facebook"]["status"], dbm.PUBLISHED)
 
     def test_failure_retries_then_gives_up(self):
-        self.fail["instagram"] = GraphError({"message": "imagem ruim"})
+        self.publish_fail["instagram"] = GraphError({"message": "imagem ruim"})
         pid = self.create_post(delta=timedelta(minutes=10), nets=("instagram",))
         later = dbm.utcnow() + timedelta(minutes=11)
         for _ in range(5):
@@ -189,11 +189,11 @@ class WorkerTests(PlatformTestCase):
         self.assertIn("imagem ruim", self.c.get("/posts?aba=atencao").text)
 
     def test_retry_button_resets_and_publishes(self):
-        self.fail["instagram"] = GraphError({"message": "x"})
+        self.publish_fail["instagram"] = GraphError({"message": "x"})
         pid = self.create_post(delta=timedelta(minutes=10), nets=("instagram",))
         later = dbm.utcnow() + timedelta(minutes=11)
         self.publisher.run_once(now=later)
-        self.fail.clear()
+        self.publish_fail.clear()
         with self.db.connect() as conn:  # simula que já chegou a hora
             conn.execute("UPDATE posts SET publish_at=? WHERE id=?", (dbm.iso(dbm.utcnow()), pid))
         self.c.post(f"/posts/{pid}/tentar-de-novo", data={"csrf": self.csrf})
@@ -207,7 +207,7 @@ class WorkerTests(PlatformTestCase):
         self.assertEqual(len(self.log), 1)
 
     def test_rate_limit_stops_round(self):
-        self.fail["instagram"] = RateLimitError("calma")
+        self.publish_fail["instagram"] = RateLimitError("calma")
         a = self.create_post(delta=timedelta(minutes=10), nets=("instagram",))
         b = self.create_post(delta=timedelta(minutes=10), nets=("instagram",))
         self.publisher.run_once(now=dbm.utcnow() + timedelta(minutes=11))

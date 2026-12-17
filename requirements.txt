@@ -6,3 +6,6 @@ openpyxl>=3.1.0
 tzdata>=2024.1
 flask>=3.0
 waitress>=3.0
+pypdf>=4.0
+google-auth>=2.20
+google-auth-oauthlib>=1.0

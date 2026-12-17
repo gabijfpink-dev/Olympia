@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import calendar
+import json
 import logging
 import os
+import re
 import secrets
+import tempfile
 from datetime import date, datetime, timedelta
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
@@ -28,7 +31,9 @@ from social_scheduler.settings import timezone_name
 
 from plataforma import db as dbm
 from plataforma import posts as svc
+from plataforma.gdrive import DriveError, DriveSync, GoogleDrive, folder_id_from_link, save_result, sync_client
 from plataforma.importer import import_agenda
+from plataforma.pauteiro import import_pauta, parse_sources, slides_from_file
 from plataforma.worker import (
     Publisher,
     configured_platforms,
@@ -48,7 +53,8 @@ LIMITS = {"instagram": 2200, "linkedin": 3000, "facebook": 63206}
 def create_app(data_dir: str, *, start_worker: bool = True,
                make_publisher: Callable[[Any, str], Any] | None = None,
                unschedule: Callable[[Any, str], None] | None = None,
-               meta_lookup: Callable[[str, str], dict] | None = None) -> Flask:
+               meta_lookup: Callable[[str, str], dict] | None = None,
+               drive: GoogleDrive | None = None) -> Flask:
     os.makedirs(data_dir, exist_ok=True)
     media_dir = os.path.join(data_dir, "midia")
     os.makedirs(media_dir, exist_ok=True)
@@ -61,9 +67,31 @@ def create_app(data_dir: str, *, start_worker: bool = True,
     publisher = Publisher(database, media_dir, tz, make_publisher or default_make_publisher)
     unschedule = unschedule or default_unschedule
     meta_lookup = meta_lookup or _meta_lookup
-    app.extensions["plataforma"] = {"db": database, "publisher": publisher, "media_dir": media_dir}
+    drive = drive or GoogleDrive(data_dir)
+
+    def sync_drive(client, user_id: int | None = None):
+        """Lê a pasta do Drive do cliente e cria os posts. Devolve (relatório, erro)."""
+        try:
+            report = sync_client(
+                database, client, drive, media_dir=media_dir, tz=tz, user_id=user_id,
+                allowed_platforms=configured_platforms(client), unschedule=unschedule,
+            )
+        except (DriveError, svc.PostError) as exc:
+            save_result(database, client["id"], None, str(exc))
+            return None, str(exc)
+        except Exception as exc:  # noqa: BLE001 — erro de rede etc.
+            logger.exception("Falha ao sincronizar o Drive de %s", client["name"])
+            save_result(database, client["id"], None, f"Erro inesperado: {exc}")
+            return None, str(exc)
+        save_result(database, client["id"], report)
+        return report, ""
+
+    drive_sync = DriveSync(database, drive, lambda client: sync_drive(client))
+    app.extensions["plataforma"] = {"db": database, "publisher": publisher, "media_dir": media_dir,
+                                    "drive": drive, "drive_sync": drive_sync}
     if start_worker:
         publisher.start()
+        drive_sync.start()
 
     # ------------------------------------------------------------------ util
 
@@ -413,13 +441,22 @@ def create_app(data_dir: str, *, start_worker: bool = True,
                                networks={c["id"]: configured_platforms(c) for c in rows})
 
     CLIENT_FIELDS = ("name", "color", "fb_page_id", "fb_page_token", "ig_user_id",
-                     "li_author_urn", "li_token", "li_token_expires")
+                     "li_author_urn", "li_token", "li_token_expires", "drive_folder", "default_time")
 
     def _save_client(client_id: int | None):
         values = {k: request.form.get(k, "").strip() for k in CLIENT_FIELDS}
         values["active"] = 1 if request.form.get("active", "1") == "1" else 0
+        values["drive_auto"] = 1 if request.form.get("drive_auto") else 0
+        values["drive_schedule"] = 1 if request.form.get("drive_schedule") == "1" else 0
+        values["default_time"] = values["default_time"] or "11:00"
         if not values["name"]:
             flash("Dê um nome ao cliente.", "error")
+            return None
+        if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", values["default_time"]):
+            flash("Horário padrão inválido (use algo como 11:00).", "error")
+            return None
+        if values["drive_folder"] and not folder_id_from_link(values["drive_folder"]):
+            flash("Link da pasta do Drive inválido. Copie o link da pasta (drive.google.com/drive/folders/…).", "error")
             return None
         if client_id:
             old = client_or_404(client_id)
@@ -456,8 +493,23 @@ def create_app(data_dir: str, *, start_worker: bool = True,
             if _save_client(client_id):
                 flash("Cliente salvo.", "ok")
             return redirect(url_for("client_edit", client_id=client_id))
+        last = json.loads(client["drive_last_result"]) if client["drive_last_result"] else None
         return render_template("client_form.html", client=client, default_color=client["color"],
-                               networks=configured_platforms(client))
+                               networks=configured_platforms(client), drive_connected=drive.is_connected(),
+                               drive_last=last)
+
+    @app.route("/clientes/<int:client_id>/drive", methods=["POST"])
+    def client_drive_sync(client_id: int):
+        client = client_or_404(client_id)
+        if not drive.is_connected():
+            flash("Conecte o Google Drive primeiro, em Configurações.", "error")
+            return redirect(url_for("settings"))
+        report, error = sync_drive(client, g.user["id"])
+        if error:
+            flash(f"Drive: {error}", "error")
+        else:
+            flash(f"Drive: {report.summary()}. Veja os detalhes abaixo.", "ok" if not report.problems else "error")
+        return redirect(url_for("client_edit", client_id=client_id) + "#drive")
 
     @app.route("/clientes/<int:client_id>/buscar-meta", methods=["POST"])
     def client_meta_lookup(client_id: int):
@@ -509,7 +561,74 @@ def create_app(data_dir: str, *, start_worker: bool = True,
                     database, client["id"], agenda, request.files.getlist("images"), media_dir, tz,
                     g.user["id"], request.form.get("schedule") == "1", configured_platforms(client),
                 )
-        return render_template("import.html", clients=clients(), report=report)
+        return render_template("import.html", clients=clients(), report=report, pauta=None)
+
+    @app.route("/importar/pauteiro", methods=["POST"])
+    def import_pauta_view():
+        client = client_or_404(request.form.get("client_id", type=int) or 0)
+        files = [f for f in request.files.getlist("pauta") if f and f.filename]
+        if not files:
+            flash("Escolha o pauteiro (PDF ou TXT baixado do Google Slides).", "error")
+            return redirect(url_for("import_view"))
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf_slides = text_slides = None
+            for f in files:
+                ext = os.path.splitext(f.filename)[1].lower()
+                if ext not in (".pdf", ".txt"):
+                    flash(f"“{f.filename}”: o pauteiro precisa ser .pdf ou .txt.", "error")
+                    return redirect(url_for("import_view"))
+                path = os.path.join(tmp, f"pauta{ext}")
+                f.save(path)
+                if ext == ".pdf":
+                    pdf_slides = slides_from_file(path)
+                else:
+                    text_slides = slides_from_file(path)
+            images = {}
+            for f in request.files.getlist("images"):
+                if f and f.filename:
+                    name = os.path.basename(f.filename)
+                    images[name] = os.path.join(tmp, f"img-{len(images)}{os.path.splitext(name)[1].lower()}")
+                    f.save(images[name])
+            report = import_pauta(
+                database, client, parse_sources(pdf_slides, text_slides), list(images), images.__getitem__,
+                media_dir=media_dir, tz=tz, user_id=g.user["id"],
+                schedule=request.form.get("schedule") == "1",
+                allowed_platforms=configured_platforms(client), unschedule=unschedule,
+            )
+        return render_template("import.html", clients=clients(), report=None, pauta=report)
+
+    # ------------------------------------------------------- configurações
+
+    @app.route("/configuracoes", methods=["GET", "POST"])
+    def settings():
+        email = ""
+        if request.method == "POST":
+            action = request.form.get("action")
+            try:
+                if action == "upload":
+                    f = request.files.get("credentials")
+                    if not f or not f.filename:
+                        raise DriveError("Escolha o arquivo JSON baixado do Google Cloud.")
+                    drive.save_client_config(f.read())
+                    flash("Credenciais salvas. Agora clique em “Conectar conta Google”.", "ok")
+                elif action == "connect":
+                    email = drive.connect()
+                    flash(f"Google Drive conectado{' como ' + email if email else ''}.", "ok")
+                elif action == "disconnect":
+                    drive.disconnect()
+                    flash("Google Drive desconectado.", "ok")
+            except DriveError as exc:
+                flash(str(exc), "error")
+            return redirect(url_for("settings"))
+        if drive.is_connected():
+            try:
+                email = drive.account_email()
+            except DriveError as exc:
+                flash(str(exc), "error")
+        drive_clients = conn().execute(
+            "SELECT * FROM clients WHERE drive_folder != '' ORDER BY name COLLATE NOCASE").fetchall()
+        return render_template("settings.html", has_config=drive.has_client_config(),
+                               connected=drive.is_connected(), email=email, drive_clients=drive_clients)
 
     # ------------------------------------------------------------- equipe
 

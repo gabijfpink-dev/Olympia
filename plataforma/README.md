@@ -6,6 +6,7 @@ Um "mLabs" da agência, rodando no seu computador. Pelo navegador você:
 - cria posts com **legenda, imagens (carrossel), data e hora**, com prévia e
   contador de caracteres, e pode usar um texto diferente por rede;
 - vê tudo num **calendário do mês**, com cor por cliente e status de cada rede;
+- **puxa sozinha do Google Drive** o pauteiro (legendas) e as artes do mês;
 - **importa a planilha do mês** inteira de uma vez (mesmo formato de antes);
 - dá acesso à **equipe**, com login e senha para cada pessoa.
 
@@ -89,6 +90,46 @@ escolha o cliente, a planilha (`.xlsx`) e selecione **todas as imagens** citadas
 nela → **Importar**. As colunas são as mesmas de antes (`id`, `publish_at`,
 `platforms`, `text`, `images` etc.). Importar de novo não duplica nada.
 
+## Passo 5b: Puxar o mês direto do Google Drive (pauteiro + artes)
+
+A plataforma lê a pasta do mês no Drive e cria um post por legenda do
+pauteiro, com a arte do mesmo dia.
+
+**Como a pasta precisa estar** (é o padrão do pauteiro da agência):
+- **Pauteiro** em Google Slides (pode ser Google Docs, PDF ou TXT), com um
+  slide por post contendo `Data de publicação: 15/12`, `Rede: Instagram` e a
+  legenda logo abaixo. Se o slide tiver `Horário: 18h`, ela usa esse horário;
+  se não tiver, usa o **horário padrão** do cliente.
+- **Artes com o nome da data**: `15.12.png`, `15.12.jpg` etc. Mais de uma no
+  mesmo dia vira **carrossel**: `15.12.png`, `15.12-1.png`, `15.12-2.png`.
+
+**Configurar (uma vez):**
+1. **Configurações → Google Drive**: siga os 6 passos da tela (criar o
+   projeto no Google Cloud, ativar a Drive API, baixar o arquivo de
+   credenciais, enviar e clicar em **Conectar conta Google**). Use uma conta
+   que tenha acesso às pastas dos clientes. A plataforma só lê, nunca altera nada no Drive.
+2. Em **Clientes → (cliente) → Google Drive**: cole o **link da pasta do
+   mês**, ajuste o **horário padrão** e escolha se os posts entram como
+   **rascunho** (recomendado) ou **já agendados**. Salve.
+
+**Usar:**
+- Clique em **Buscar agora** na página do cliente. Ou marque **"Conferir a
+  pasta sozinho a cada 30 minutos"** para que artes e legendas novas entrem
+  sozinhas.
+- O resultado mostra o que entrou, o que já estava, as datas que já
+  passaram e os problemas (ex.: **"falta a arte 18.12.png"**). Quando a arte
+  chegar na pasta, a próxima busca cria o post.
+- **Ajustou uma legenda no pauteiro depois de importar?** Na próxima busca a
+  plataforma atualiza o post, desde que ninguém tenha editado o texto na
+  plataforma e o post ainda não tenha saído.
+- **Trocou uma arte depois de importar?** Exclua o post na plataforma e
+  clique em Buscar agora, que ele é criado de novo com a arte nova.
+- Todo mês, troque o link da pasta para a do mês novo.
+
+Sem configurar o Google, dá para fazer na mão: no Google Slides, use **Arquivo →
+Fazer download** → **PDF** e **Texto simples (.txt)**, e envie os dois junto
+com as artes em **Importar → Pauteiro + artes**.
+
 ## Passo 6: Acompanhar
 
 - **Calendário:** cada post mostra o horário, o cliente e um ícone por rede. A bolinha no ícone indica o status:
@@ -133,4 +174,5 @@ quando o PC estiver na tomada. Se o computador dormir, o Instagram e o LinkedIn 
 ## Ainda não tem (próximas versões)
 
 Relatórios de desempenho, caixa de entrada (comentários e mensagens), aprovação
-pelo cliente, Stories e vídeo no LinkedIn.
+pelo cliente, Stories, e Reels/vídeo vindos do Drive (hoje o Drive traz só
+imagens; vídeo precisa de link público no post).

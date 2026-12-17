@@ -57,6 +57,25 @@
     </div>
     <p class="hint">O token do LinkedIn vale 60 dias. Anote a data de vencimento para lembrar de renovar.</p>
   </section>
+
+  <section class="card" id="drive">
+    <h2>{{ ui.icon('folder') }} Google Drive: pauteiro + artes</h2>
+    <div class="grid-2">
+      <label class="span-2">Link da pasta do mês no Drive
+        <input name="drive_folder" value="{{ client['drive_folder'] }}" placeholder="https://drive.google.com/drive/folders/…">
+      </label>
+      <label>Horário padrão dos posts <small class="muted">(quando o pauteiro não diz a hora)</small>
+        <input type="time" name="default_time" value="{{ client['default_time'] or '11:00' }}">
+      </label>
+      <div>
+        <div class="field-label" style="margin-top:0">Os posts importados entram como</div>
+        <label class="check"><input type="radio" name="drive_schedule" value="0" {{ 'checked' if not client['drive_schedule'] }}> Rascunho, para revisar antes (recomendado)</label>
+        <label class="check"><input type="radio" name="drive_schedule" value="1" {{ 'checked' if client['drive_schedule'] }}> Já agendados</label>
+      </div>
+      <label class="check span-2"><input type="checkbox" name="drive_auto" value="1" {{ 'checked' if client['drive_auto'] }}> Conferir a pasta sozinho a cada 30 minutos (pega artes e legendas novas)</label>
+    </div>
+    <p class="hint">Na pasta: o pauteiro (Google Slides, Docs, PDF ou TXT) com <code>Data de publicação: 15/12</code> e <code>Rede: Instagram</code> em cada slide, e as artes com o nome da data, como <code>15.12.png</code> (no carrossel: <code>15.12-1.png</code>, <code>15.12-2.png</code>).</p>
+  </section>
   {% endif %}
 
   <div class="actions-bar">
@@ -64,6 +83,33 @@
     <button class="btn btn-primary">{{ 'Salvar' if client else 'Cadastrar e conectar redes' }}</button>
   </div>
 </form>
+
+{% if client and client['drive_folder'] %}
+<section class="card">
+  <div class="drive-head">
+    <h2 style="margin:0">Importar do Drive</h2>
+    {% if drive_connected %}
+      <form method="post" action="{{ url_for('client_drive_sync', client_id=client['id']) }}" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').textContent='Buscando…'">
+        {{ ui.csrf() }}<button class="btn btn-primary">Buscar agora</button>
+      </form>
+    {% else %}
+      <a class="btn btn-ghost" href="{{ url_for('settings') }}">Conectar o Google Drive</a>
+    {% endif %}
+  </div>
+  {% if client['drive_last_sync'] %}
+    <p class="muted small">Última busca: {{ client['drive_last_sync']|local }}</p>
+    {% if drive_last.error %}<p class="err-text">{{ drive_last.error }}</p>{% endif %}
+    {% if drive_last.summary %}<p><b>{{ drive_last.summary }}</b></p>{% endif %}
+    {% for title, key, cls in [('Criados', 'created', 'ok-text'), ('Legenda atualizada (mudou no pauteiro)', 'updated', 'ok-text'), ('Com problema, não importados', 'problems', 'err-text')] %}
+      {% if drive_last[key] %}<p class="{{ cls }} small"><b>{{ title }}:</b></p><ul class="small">{% for x in drive_last[key] %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    {% endfor %}
+    {% if drive_last.skipped %}<p class="muted small">Já estavam na plataforma ou a data já passou: {{ drive_last.skipped|join(', ') }}</p>{% endif %}
+    {% for n in drive_last.notes or [] %}<p class="muted small">{{ n }}</p>{% endfor %}
+  {% else %}
+    <p class="muted small">Ainda não buscou nada desta pasta.</p>
+  {% endif %}
+</section>
+{% endif %}
 
 {% if client %}
 <section class="card helper">

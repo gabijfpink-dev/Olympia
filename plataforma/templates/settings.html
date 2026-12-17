@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Configurações{% endblock %}
+{% block content %}
+<header class="page-head"><h1>Configurações</h1></header>
+
+<section class="card">
+  <h2>{{ ui.icon('folder') }} Google Drive</h2>
+  <div class="status-line">
+    {% if connected %}<i class="dot dot-published"></i> Conectado{% if email %} como {{ email }}{% endif %}
+    {% elif has_config %}<i class="dot dot-scheduled"></i> Credenciais enviadas: falta conectar a conta
+    {% else %}<i class="dot dot-draft"></i> Não conectado{% endif %}
+  </div>
+
+  {% if connected %}
+    <p class="small">A plataforma lê (só leitura) a pasta do Drive de cada cliente. Configure o link da pasta na página do cliente.</p>
+    {% if drive_clients %}
+    <table class="table small">
+      <tr><th>Cliente</th><th>Busca automática</th><th>Última busca</th></tr>
+      {% for c in drive_clients %}
+      <tr><td><a href="{{ url_for('client_edit', client_id=c['id']) }}#drive">{{ c['name'] }}</a></td>
+          <td>{{ 'a cada 30 min' if c['drive_auto'] else 'manual' }}</td>
+          <td>{{ c['drive_last_sync']|local if c['drive_last_sync'] else '—' }}</td></tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+    <form method="post" style="margin-top:14px" onsubmit="return confirm('Desconectar o Google Drive?')">
+      {{ ui.csrf() }}<input type="hidden" name="action" value="disconnect">
+      <button class="btn btn-ghost btn-sm">Desconectar</button>
+    </form>
+  {% else %}
+    <ol class="steps small">
+      <li>Abra o <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> logada na conta que tem acesso às pastas dos clientes, e crie um projeto chamado <b>Olympia Social</b>.</li>
+      <li>Ative a <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Drive API</a> nesse projeto (botão <b>Ativar</b>).</li>
+      <li>Abra a <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> e clique em <b>Começar</b>. Preencha o nome do app (“Olympia Social”) e o seu e-mail.
+        <ul>
+          <li>Em <b>Público-alvo</b>, escolha <b>Interno</b> se a conta for do Google Workspace da agência. Não precisa de mais nada.</li>
+          <li>Se for Gmail comum, escolha <b>Externo</b> e depois clique em <b>Publicar app</b>. Sem isso, o Google desconecta a plataforma a cada 7 dias.</li>
+        </ul>
+      </li>
+      <li>Em <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clientes</a>, clique em <b>Criar cliente</b>, escolha o tipo <b>App para computador</b> e dê o nome “Olympia Social”. Depois de criar, clique em <b>Baixar JSON</b>.</li>
+      <li>Envie esse arquivo aqui:
+        <form method="post" enctype="multipart/form-data" class="inline-form" style="margin-top:8px">
+          {{ ui.csrf() }}<input type="hidden" name="action" value="upload">
+          <label>Arquivo JSON de credenciais<input type="file" name="credentials" accept=".json,application/json" required></label>
+          <button class="btn btn-ghost">Enviar</button>
+        </form>
+      </li>
+      <li>Clique em conectar. Abre uma aba do Google: escolha a conta e clique em <b>Permitir</b>. Se aparecer “O Google não verificou este app”, clique em <b>Avançado → Acessar Olympia Social</b>. O app é seu, então é seguro.
+        <form method="post" style="margin-top:8px" onsubmit="this.querySelector('button').textContent='Aguardando você autorizar na outra aba…'">
+          {{ ui.csrf() }}<input type="hidden" name="action" value="connect">
+          <button class="btn btn-primary" {{ 'disabled' if not has_config }}>Conectar conta Google</button>
+        </form>
+      </li>
+    </ol>
+    <p class="hint">Faça a conexão no computador onde a plataforma está rodando: a autorização abre o navegador dele.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -114,11 +114,32 @@ def parse_iso(value: str) -> datetime:
     return datetime.fromisoformat(value)
 
 
+# Colunas acrescentadas depois da primeira versão (bancos antigos ganham na hora).
+MIGRATIONS = {
+    "clients": {
+        "drive_folder": "TEXT NOT NULL DEFAULT ''",
+        "default_time": "TEXT NOT NULL DEFAULT '11:00'",
+        "drive_auto": "INTEGER NOT NULL DEFAULT 0",       # conferir a pasta sozinho a cada 30 min
+        "drive_schedule": "INTEGER NOT NULL DEFAULT 0",   # 1 = já agendar; 0 = entrar como rascunho
+        "drive_last_sync": "TEXT NOT NULL DEFAULT ''",
+        "drive_last_result": "TEXT NOT NULL DEFAULT ''",
+    },
+    "posts": {
+        "imported_text": "TEXT",                          # legenda como veio do pauteiro
+    },
+}
+
+
 class Database:
     def __init__(self, path: str):
         self.path = path
         with self.connect() as conn:
             conn.executescript(SCHEMA)
+            for table, cols in MIGRATIONS.items():
+                have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+                for name, ddl in cols.items():
+                    if name not in have:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
