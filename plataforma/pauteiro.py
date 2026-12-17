@@ -33,6 +33,11 @@ REDE_RE = re.compile(r"(?:Redes?|Canal)\s*:\s*([^\n]*)", re.I)
 FORMAT_RE = re.compile(r"Formato\s*:\s*([^\n]*)", re.I)
 # Linhas de cabeçalho do slide (quando não há "Rede:" para marcar onde a legenda começa).
 LABEL_RE = re.compile(r"^\s*(Legenda|Data\s+de\s+publica|Hor[áa]rio|Hora\s*:|Formato|Aprova[çc][ãa]o|Postagem|Redes?\s*:|Canal\s*:)", re.I)
+# Caixa de cabeçalho no PowerPoint: começa com um rótulo seguido de ":" (ou é só "Legenda").
+HEADER_BOX_RE = re.compile(
+    r"^\s*(Legenda\s*$|Data\s+de\s+publica|Hor[áa]rio\s*:|Hora\s*:|Formato\s*:|Aprova[çc][ãa]o\s*:|Postagem\s*:|Redes?\s*:|Canal\s*:)",
+    re.I,
+)
 IMAGE_RE = re.compile(
     r"^(\d{1,2})[.\-_](\d{1,2})(?:[.\-_](20\d{2}))?(?:\s*[-_ ]\s*(\d+)|\s*\((\d+)\))?\.(png|jpe?g)$", re.I
 )
@@ -102,12 +107,176 @@ def slides_from_pdf(path: str) -> list[str]:
     return slides
 
 
+_AUTONUM = {
+    "arabicPeriod": "{n}.", "arabicParenR": "{n})", "arabicParenBoth": "({n})", "arabicPlain": "{n}",
+    "alphaLcPeriod": "{a}.", "alphaUcPeriod": "{A}.", "alphaLcParenR": "{a})", "alphaUcParenR": "{A})",
+    "romanLcPeriod": "{r}.", "romanUcPeriod": "{R}.",
+}
+_ROMAN = ["", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv", "xv"]
+
+
+def _frame_text(text_frame) -> str:
+    """Texto de uma caixa do PowerPoint com marcadores (●) e numeração (1., 2.…)."""
+    from pptx.oxml.ns import qn
+
+    lines: list[str] = []
+    counter = 0
+    for para in text_frame.paragraphs:
+        text = para.text.replace("\x0b", "\n")
+        ppr = para._p.pPr
+        prefix = ""
+        numbered = False
+        if ppr is not None and ppr.find(qn("a:buNone")) is None:
+            char = ppr.find(qn("a:buChar"))
+            auto = ppr.find(qn("a:buAutoNum"))
+            if auto is not None:
+                numbered = True
+                counter = counter + 1 if counter else int(auto.get("startAt", "1"))
+                n = counter
+                fmt = _AUTONUM.get(auto.get("type", ""), "{n}.")
+                prefix = fmt.format(n=n, a=chr(96 + (n - 1) % 26 + 1), A=chr(64 + (n - 1) % 26 + 1),
+                                    r=_ROMAN[n] if n < len(_ROMAN) else str(n),
+                                    R=(_ROMAN[n] if n < len(_ROMAN) else str(n)).upper()) + " "
+            elif char is not None:
+                prefix = (char.get("char") or "●") + " "
+        if not numbered and text.strip():
+            counter = 0
+        lines.append(prefix + text if text.strip() else "")
+    return "\n".join(lines)
+
+
+def _shape_texts(shapes, dx: int = 0, dy: int = 0) -> list[tuple[int, int, str]]:
+    from pptx.enum.shapes import MSO_SHAPE_TYPE
+
+    out: list[tuple[int, int, str]] = []
+    for sh in shapes:
+        top, left = (sh.top or 0) + dy, (sh.left or 0) + dx
+        if sh.shape_type == MSO_SHAPE_TYPE.GROUP:
+            out.extend(_shape_texts(sh.shapes, dx, dy))
+        elif getattr(sh, "has_table", False) and sh.has_table:
+            for row in sh.table.rows:
+                for cell in row.cells:
+                    out.append((top, left, _frame_text(cell.text_frame)))
+        elif getattr(sh, "has_text_frame", False) and sh.has_text_frame:
+            out.append((top, left, _frame_text(sh.text_frame)))
+    return [t for t in out if t[2].strip()]
+
+
+def slides_from_pptx(path: str) -> list[str]:
+    """PowerPoint (é como o Drive entrega o Google Slides dentro do ZIP da pasta).
+
+    Monta cada slide como "cabeçalho + legenda": as caixas com os rótulos
+    (Data de publicação, Rede…) e, como legenda, a maior caixa de texto que
+    não é rótulo — assim a posição das caixas no slide não importa."""
+    from pptx import Presentation
+
+    slides = []
+    for slide in Presentation(path).slides:
+        boxes = sorted(_shape_texts(slide.shapes))
+        header = [t for _, _, t in boxes if DATE_RE.search(t) or HEADER_BOX_RE.search(t)]
+        others = [t for _, _, t in boxes if t not in header]
+        if not any(DATE_RE.search(t) for t in header):
+            slides.append("\n".join(t for _, _, t in boxes))
+            continue
+        head = "\n".join(header)
+        if not REDE_RE.search(head):
+            head += "\nRede: Instagram"
+        caption = max(others, key=len) if others else ""
+        slides.append(head + "\n" + caption)
+    return slides
+
+
 def slides_from_file(path: str) -> list[str]:
     ext = os.path.splitext(path)[1].lower()
     if ext == ".pdf":
         return slides_from_pdf(path)
+    if ext == ".pptx":
+        return slides_from_pptx(path)
     with open(path, encoding="utf-8-sig", errors="replace") as fh:
         return slides_from_text(fh.read())
+
+
+PAUTA_EXTS = (".pptx", ".pdf", ".txt")
+IMAGE_EXTS = (".png", ".jpg", ".jpeg")
+MAX_ZIP_BYTES = 1024 * 1024 * 1024  # 1 GB descompactado
+
+
+@dataclass
+class PautaFiles:
+    pptx: str | None = None
+    pdf: str | None = None
+    txt: str | None = None
+    images: dict[str, str] = field(default_factory=dict)  # nome -> caminho local
+    ignored: list[str] = field(default_factory=list)
+
+    def posts(self) -> list["PautaPost"]:
+        if self.pptx:
+            return parse_slides(slides_from_pptx(self.pptx))
+        return parse_sources(slides_from_pdf(self.pdf) if self.pdf else None,
+                             slides_from_file(self.txt) if self.txt else None)
+
+    @property
+    def has_pauta(self) -> bool:
+        return bool(self.pptx or self.pdf or self.txt)
+
+
+def collect_files(paths: list[tuple[str, str]], workdir: str) -> PautaFiles:
+    """Organiza o que foi enviado: ZIPs da pasta do Drive (abertos aqui),
+    pauteiro (.pptx/.pdf/.txt) e artes. `paths` = [(nome original, caminho)]."""
+    import zipfile
+
+    found = PautaFiles()
+    pautas: list[tuple[str, str]] = []
+
+    def take(name: str, path: str) -> None:
+        base = os.path.basename(name.replace("\\", "/"))
+        ext = os.path.splitext(base)[1].lower()
+        if not base or base.startswith((".", "~$")) or "__MACOSX" in name:
+            return
+        if ext in IMAGE_EXTS:
+            found.images[base] = path
+        elif ext in PAUTA_EXTS:
+            pautas.append((base, path))
+        else:
+            found.ignored.append(base)
+
+    total = 0
+    for i, (name, path) in enumerate(paths):
+        if name.lower().endswith(".zip"):
+            try:
+                zf = zipfile.ZipFile(path)
+            except zipfile.BadZipFile:
+                raise ValueError(f"“{name}” não é um ZIP válido.") from None
+            with zf:
+                for j, info in enumerate(zf.infolist()):
+                    if info.is_dir():
+                        continue
+                    total += info.file_size
+                    if total > MAX_ZIP_BYTES:
+                        raise ValueError("O ZIP é grande demais (mais de 1 GB descompactado).")
+                    base = os.path.basename(info.filename)
+                    ext = os.path.splitext(base)[1].lower()
+                    if ext not in IMAGE_EXTS + PAUTA_EXTS:
+                        if base and not base.startswith("."):
+                            found.ignored.append(base)
+                        continue
+                    # Nome gerado por nós: nada do ZIP escolhe o caminho no disco.
+                    dest = os.path.join(workdir, f"z{i}-{j}{ext}")
+                    with zf.open(info) as src, open(dest, "wb") as out:
+                        out.write(src.read())
+                    take(info.filename, dest)
+        else:
+            take(name, path)
+
+    # Pauteiro: prefere o que tem "pauta/pauteiro/legenda" no nome.
+    def score(item):
+        return 1 if re.search(r"pauta|pauteiro|legenda", item[0], re.I) else 0
+    for ext in (".pptx", ".pdf", ".txt"):
+        of_type = sorted((p for p in pautas if p[0].lower().endswith(ext)), key=score, reverse=True)
+        if of_type:
+            setattr(found, ext[1:], of_type[0][1])
+            found.ignored.extend(p[0] for p in of_type[1:])
+    return found
 
 
 # --------------------------------------------------------------- parsing

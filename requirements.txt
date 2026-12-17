@@ -9,3 +9,4 @@ waitress>=3.0
 pypdf>=4.0
 google-auth>=2.20
 google-auth-oauthlib>=1.0
+python-pptx>=1.0

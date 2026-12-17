@@ -1,5 +1,6 @@
 import io
 import re
+import zipfile
 import unittest
 from datetime import date, timedelta
 from zoneinfo import ZoneInfo
@@ -16,6 +17,48 @@ from plataforma.pauteiro import (
     slides_from_text,
 )
 from tests.test_plataforma import PNG, PlatformTestCase
+
+CAPTION_RENDERED = ("Ingredientes:\n● 600g de camarão\n● 2 cocos\n\nMétodo de Preparo:\n1. Bata tudo.\n"
+                    "2. Sirva quente.\n\nSalve essa receita!\n#Receita #Brumar")
+
+
+def build_pptx(slides_spec):
+    """PowerPoint no formato do pauteiro: título, caixa de cabeçalho, carimbo
+    'VIDEOS REAIS', caixa 'Rede:' e a legenda (posta ACIMA da caixa Rede de propósito)."""
+    from lxml import etree
+    from pptx import Presentation
+    from pptx.oxml.ns import qn
+    from pptx.util import Inches
+
+    prs = Presentation()
+    blank = prs.slide_layouts[6]
+    cover = prs.slides.add_slide(blank)
+    cover.shapes.add_textbox(Inches(1), Inches(1), Inches(5), Inches(1)).text_frame.text = "Pauteiro do mês"
+    for day, extra in slides_spec:
+        sl = prs.slides.add_slide(blank)
+        sl.shapes.add_textbox(Inches(0.3), Inches(0.2), Inches(3), Inches(0.5)).text_frame.text = "Legenda"
+        head = sl.shapes.add_textbox(Inches(0.3), Inches(1), Inches(3), Inches(2)).text_frame
+        head.text = f"Data de publicação:\v{day}"
+        for line in ["Formato:\vFeed Estático"] + ([extra] if extra else []) + ["Aprovação:     Postagem:"]:
+            head.add_paragraph().text = line
+        sl.shapes.add_textbox(Inches(0.3), Inches(3.5), Inches(3), Inches(0.5)).text_frame.text = "VIDEOS REAIS"
+        sl.shapes.add_textbox(Inches(0.3), Inches(4.2), Inches(3), Inches(0.5)).text_frame.text = "Rede:\vInstagram"
+        cap = sl.shapes.add_textbox(Inches(4), Inches(0.5), Inches(5), Inches(6)).text_frame
+        items = [("Ingredientes:", None), ("600g de camarão", "bullet"), ("2 cocos", "bullet"), ("", None),
+                 ("Método de Preparo:", None), ("Bata tudo.", "num"), ("Sirva quente.", "num"), ("", None),
+                 ("Salve essa receita!", None), ("#Receita #Brumar", None)]
+        for i, (text, kind) in enumerate(items):
+            para = cap.paragraphs[0] if i == 0 else cap.add_paragraph()
+            para.text = text
+            if kind:
+                ppr = para._p.get_or_add_pPr()
+                el = etree.SubElement(ppr, qn("a:buChar" if kind == "bullet" else "a:buAutoNum"))
+                el.set("char" if kind == "bullet" else "type", "●" if kind == "bullet" else "arabicPeriod")
+    footer = prs.slides.add_slide(blank)
+    footer.shapes.add_textbox(Inches(1), Inches(1), Inches(5), Inches(1)).text_frame.text = "Agência® Direitos reservados."
+    out = io.BytesIO()
+    prs.save(out)
+    return out.getvalue()
 
 TZ = ZoneInfo("America/Sao_Paulo")
 
@@ -143,10 +186,42 @@ class ImportPautaTests(PlatformTestCase):
                     slide(self.d3.strftime("%d/%m"), "Sem arte"))
 
     def upload(self, text, images):
-        data = {"csrf": self.csrf, "client_id": "1",
-                "pauta": [(io.BytesIO(text.encode("utf-8")), "pauteiro.txt")],
-                "images": [(io.BytesIO(PNG), n) for n in images]}
+        files = [(io.BytesIO(text.encode("utf-8")), "pauteiro.txt")] + [(io.BytesIO(PNG), n) for n in images]
+        data = {"csrf": self.csrf, "client_id": "1", "files": files}
         return self.c.post("/importar/pauteiro", data=data, content_type="multipart/form-data")
+
+    def test_zip_of_drive_folder_with_pptx(self):
+        pptx = build_pptx([(self.d1.strftime("%d/%m"), None), (self.d2.strftime("%d/%m"), "Horário: 18h")])
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("Peças/1818 + Cliente l Pauteiro_Mês.pptx", pptx)
+            zf.writestr(f"Peças/{self.key(self.d1)}.png", PNG)
+            zf.writestr(f"Peças/{self.key(self.d2)}.png", PNG)
+            zf.writestr(f"Peças/{self.key(self.d2)}-1.png", PNG)
+            zf.writestr("Peças/desktop.ini", b"x")
+            zf.writestr("../../fora.png", PNG)  # nome malicioso: vira só um arquivo sem data
+        buf.seek(0)
+        r = self.c.post("/importar/pauteiro", data={"csrf": self.csrf, "client_id": "1",
+                                                    "files": [(buf, "Peças-20261217T000000Z-001.zip")]},
+                        content_type="multipart/form-data")
+        self.assertIn("2 post(s) novo(s)", r.text)
+        self.assertIn("fora.png", r.text)  # listado como arte sem data, não gravado fora
+        posts = self.posts()
+        p1 = posts[f"pauta-{self.d1.isoformat()}"]
+        self.assertEqual(p1["text"], CAPTION_RENDERED)
+        p2 = posts[f"pauta-{self.d2.isoformat()}"]
+        self.assertEqual(dbm.parse_iso(p2["publish_at"]).astimezone(TZ).strftime("%H:%M"), "18:00")
+        with self.db.connect() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM post_media WHERE post_id=?", (p2["id"],)).fetchone()[0], 2)
+
+    def test_zip_without_pauteiro_explains(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("Peças/01.12.png", PNG)
+        buf.seek(0)
+        r = self.c.post("/importar/pauteiro", data={"csrf": self.csrf, "client_id": "1", "files": [(buf, "p.zip")]},
+                        content_type="multipart/form-data", follow_redirects=True)
+        self.assertIn("Não achei o pauteiro", r.text)
 
     def posts(self):
         with self.db.connect() as conn:

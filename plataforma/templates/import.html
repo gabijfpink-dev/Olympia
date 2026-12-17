@@ -19,16 +19,18 @@
 
 <section class="card stack">
   <h2>{{ ui.icon('folder') }} Pauteiro + artes</h2>
-  <p class="small muted" style="margin:0">Para buscar direto do Google Drive, configure a pasta na página do cliente. Aqui você envia os arquivos na mão: no Google Slides, use <b>Arquivo → Fazer download</b> → <b>PDF</b> e também <b>Texto simples (.txt)</b>. Com os dois, a legenda sai com listas, números e parágrafos certinhos.</p>
+  <ol class="steps small" style="margin:0">
+    <li>No Google Drive, clique com o botão direito na <b>pasta do mês</b> (a que tem o pauteiro e as artes) → <b>Fazer download</b>. O Drive baixa um arquivo <b>.zip</b>.</li>
+    <li>Envie esse ZIP aqui, sem precisar extrair. Também vale mandar os arquivos soltos: o pauteiro (.pptx, .pdf ou .txt) e as artes.</li>
+  </ol>
   <form method="post" enctype="multipart/form-data" action="{{ url_for('import_pauta_view') }}" class="stack">
     {{ ui.csrf() }}
     <label>Cliente
       <select name="client_id" required>{% for c in clients %}<option value="{{ c['id'] }}">{{ c['name'] }}</option>{% endfor %}</select>
     </label>
-    <label>Pauteiro (.pdf e/ou .txt)<input type="file" name="pauta" accept=".pdf,.txt" multiple required></label>
     <label class="dropzone">
-      <input type="file" name="images" accept=".jpg,.jpeg,.png" multiple>
-      <span>{{ ui.icon('image') }} <b>Selecione as artes</b> (nomes com a data: 15.12.png, 15.12-1.png…)</span>
+      <input type="file" name="files" accept=".zip,.pptx,.pdf,.txt,.png,.jpg,.jpeg" multiple required>
+      <span>{{ ui.icon('folder') }} <b>Selecione o ZIP da pasta</b> (ou o pauteiro + as artes)</span>
     </label>
     <label class="check"><input type="checkbox" name="schedule" value="1"> Já deixar agendado (desmarcado = entra como rascunho para revisar)</label>
     <div><button class="btn btn-primary">Importar pauteiro</button></div>

@@ -126,9 +126,14 @@ pauteiro, com a arte do mesmo dia.
   clique em Buscar agora, que ele é criado de novo com a arte nova.
 - Todo mês, troque o link da pasta para a do mês novo.
 
-Sem configurar o Google, dá para fazer na mão: no Google Slides, use **Arquivo →
-Fazer download** → **PDF** e **Texto simples (.txt)**, e envie os dois junto
-com as artes em **Importar → Pauteiro + artes**.
+**Sem configurar o Google (o jeito mais simples):**
+1. No Google Drive, clique com o botão direito na **pasta do mês** → **Fazer download**.
+   O Drive baixa um **.zip** com tudo (o Slides vem como PowerPoint).
+2. Na plataforma: **Importar → Pauteiro + artes** → escolha o cliente →
+   selecione o **ZIP** → **Importar pauteiro**. Não precisa extrair nada.
+
+Se o Drive avisar que não conseguiu converter o pauteiro, baixe o Slides
+separado (**Arquivo → Fazer download → PDF**) e envie o PDF junto com o ZIP.
 
 ## Passo 6: Acompanhar
 

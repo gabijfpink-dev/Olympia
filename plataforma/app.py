@@ -33,7 +33,7 @@ from plataforma import db as dbm
 from plataforma import posts as svc
 from plataforma.gdrive import DriveError, DriveSync, GoogleDrive, folder_id_from_link, save_result, sync_client
 from plataforma.importer import import_agenda
-from plataforma.pauteiro import import_pauta, parse_sources, slides_from_file
+from plataforma.pauteiro import collect_files, import_pauta
 from plataforma.worker import (
     Publisher,
     configured_platforms,
@@ -566,35 +566,35 @@ def create_app(data_dir: str, *, start_worker: bool = True,
     @app.route("/importar/pauteiro", methods=["POST"])
     def import_pauta_view():
         client = client_or_404(request.form.get("client_id", type=int) or 0)
-        files = [f for f in request.files.getlist("pauta") if f and f.filename]
-        if not files:
-            flash("Escolha o pauteiro (PDF ou TXT baixado do Google Slides).", "error")
+        uploads = [f for f in request.files.getlist("files") if f and f.filename]
+        if not uploads:
+            flash("Escolha o ZIP da pasta (ou o pauteiro e as artes).", "error")
             return redirect(url_for("import_view"))
         with tempfile.TemporaryDirectory() as tmp:
-            pdf_slides = text_slides = None
-            for f in files:
-                ext = os.path.splitext(f.filename)[1].lower()
-                if ext not in (".pdf", ".txt"):
-                    flash(f"“{f.filename}”: o pauteiro precisa ser .pdf ou .txt.", "error")
-                    return redirect(url_for("import_view"))
-                path = os.path.join(tmp, f"pauta{ext}")
+            saved = []
+            for i, f in enumerate(uploads):
+                name = os.path.basename(f.filename)
+                path = os.path.join(tmp, f"up{i}{os.path.splitext(name)[1].lower()}")
                 f.save(path)
-                if ext == ".pdf":
-                    pdf_slides = slides_from_file(path)
-                else:
-                    text_slides = slides_from_file(path)
-            images = {}
-            for f in request.files.getlist("images"):
-                if f and f.filename:
-                    name = os.path.basename(f.filename)
-                    images[name] = os.path.join(tmp, f"img-{len(images)}{os.path.splitext(name)[1].lower()}")
-                    f.save(images[name])
+                saved.append((name, path))
+            try:
+                found = collect_files(saved, tmp)
+            except ValueError as exc:
+                flash(str(exc), "error")
+                return redirect(url_for("import_view"))
+            if not found.has_pauta:
+                flash("Não achei o pauteiro (PowerPoint, PDF ou TXT) no que foi enviado. "
+                      "No ZIP do Drive ele vem como .pptx — confira se o Slides está na pasta.", "error")
+                return redirect(url_for("import_view"))
             report = import_pauta(
-                database, client, parse_sources(pdf_slides, text_slides), list(images), images.__getitem__,
+                database, client, found.posts(), list(found.images), found.images.__getitem__,
                 media_dir=media_dir, tz=tz, user_id=g.user["id"],
                 schedule=request.form.get("schedule") == "1",
                 allowed_platforms=configured_platforms(client), unschedule=unschedule,
             )
+            junk = [n for n in found.ignored if not n.lower().endswith((".ini", ".ds_store"))]
+            if junk:
+                report.notes.append("Arquivos ignorados: " + ", ".join(sorted(set(junk))))
         return render_template("import.html", clients=clients(), report=None, pauta=report)
 
     # ------------------------------------------------------- configurações

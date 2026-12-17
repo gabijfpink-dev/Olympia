@@ -26,7 +26,8 @@ API = "https://www.googleapis.com/drive/v3"
 FOLDER = "application/vnd.google-apps.folder"
 SLIDES = "application/vnd.google-apps.presentation"
 DOCS = "application/vnd.google-apps.document"
-PAUTA_TYPES = (SLIDES, DOCS, "application/pdf", "text/plain")
+PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+PAUTA_TYPES = (SLIDES, DOCS, PPTX, "application/pdf", "text/plain")
 IMAGE_TYPES = ("image/png", "image/jpeg")
 SYNC_INTERVAL = 30 * 60
 
@@ -190,6 +191,8 @@ def sync_client(database: dbm.Database, client, drive: GoogleDrive, *, media_dir
                 pdf_slides = slides_from_file(drive.export(pauta["id"], "application/pdf", os.path.join(tmp, "p.pdf")))
             except DriveError as exc:  # exportação de PDF tem limite de 10 MB no Google
                 logger.warning("Sem PDF do pauteiro (%s); usando só o texto.", exc)
+        elif pauta["mimeType"] == PPTX:
+            pdf_slides = slides_from_file(drive.download(pauta["id"], os.path.join(tmp, "p.pptx")))
         elif pauta["mimeType"] == "application/pdf":
             pdf_slides = slides_from_file(drive.download(pauta["id"], os.path.join(tmp, "p.pdf")))
         else:
